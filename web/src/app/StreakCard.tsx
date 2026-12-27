@@ -1,10 +1,11 @@
 import Link from "next/link";
 
-import { logWearAction } from "@/app/actions/wear";
+import { logWearAction, restoreStreakAction } from "@/app/actions/wear";
+import type { StreakNotice } from "@/app/streak-notices";
 import { PerfumeImage } from "@/app/perfumes/PerfumeImage";
+import { StreakTop } from "@/app/StreakTop";
 import { WearSubmit } from "@/app/WearSubmit";
 import type { WearSummary } from "@/lib/wear/data";
-import { brandInParens } from "@/lib/private-perfumes/display";
 
 type Option = { perfumeId: string; brand: string; name: string; imageUrl?: string | null };
 
@@ -24,7 +25,7 @@ export function StreakCard({
   options: Option[];
   /** Perfumes en la colección (de cualquier estado): para explicar por qué no hay nada que elegir. */
   collectionTotal?: number;
-  notice?: "ok" | "error" | "limite";
+  notice?: StreakNotice;
 }) {
   if (!summary) {
     return (
@@ -42,7 +43,7 @@ export function StreakCard({
     );
   }
 
-  const { streak, today, recent } = summary;
+  const { streak, today, recent, restore, top } = summary;
   return (
     <section className="streak-card" id="racha" aria-labelledby="streak-title" data-done={streak.loggedToday}>
       <div className="streak-figures">
@@ -57,14 +58,14 @@ export function StreakCard({
         {recent.length > 0 && (
           <ol className="streak-week" aria-label="Últimos 7 días">
             {recent.map((d) => (
-              <li key={d.day} className="streak-day" data-logged={d.logged} data-today={d.isToday}>
+              <li key={d.day} className="streak-day" data-logged={d.logged} data-restored={d.restored} data-today={d.isToday}>
                 <span className="streak-dot" aria-hidden="true" />
                 <span className="streak-day-initial" aria-hidden="true">
                   {WEEKDAY_INITIALS[d.weekday]}
                 </span>
                 <span className="sr-only">
                   {WEEKDAY_NAMES[d.weekday]} {Number(d.day.slice(8))}
-                  {d.isToday ? " (hoy)" : ""}: {d.logged ? "usaste un perfume" : "sin registro"}
+                  {d.isToday ? " (hoy)" : ""}: {d.restored ? "racha restaurada con un comodín" : d.logged ? "usaste un perfume" : "sin registro"}
                 </span>
               </li>
             ))}
@@ -73,12 +74,47 @@ export function StreakCard({
         <p className="streak-lead">
           Mejor racha: {plural(streak.best, "día", "días")} · Total: {plural(streak.total, "día registrado", "días registrados")}
         </p>
+
+        {restore.canRestore && (
+          <form className="streak-restore" action={restoreStreakAction}>
+            <div role="status">
+              <p className="streak-restore-title">Perdiste tu racha de {plural(restore.lostStreak, "día", "días")}</p>
+              <p className="streak-restore-hint">
+                Tenés hasta las 23:59 para recuperarla. Te {restore.remaining === 1 ? "queda" : "quedan"}{" "}
+                {plural(restore.remaining, "comodín", "comodines")} este mes.
+              </p>
+            </div>
+            <WearSubmit label="Recuperar mi racha" />
+          </form>
+        )}
+        {!restore.canRestore && restore.reason === "quota_exhausted" && (
+          <p className="streak-lead" role="status">
+            Perdiste tu racha de {plural(restore.lostStreak, "día", "días")} y ya usaste los 3 comodines de este mes: no se puede recuperar.
+          </p>
+        )}
+
+        <StreakTop month={top.month} year={top.year} />
       </div>
 
       <div className="streak-today">
         {notice === "ok" && (
           <p className="notice" role="status">
             ¡Listo! Registramos tu perfume de hoy.
+          </p>
+        )}
+        {notice === "restaurada" && (
+          <p className="notice" role="status">
+            ¡Racha recuperada! Registrá tu perfume de hoy para que siga creciendo.
+          </p>
+        )}
+        {notice === "sin-cupo" && (
+          <p className="error-message" role="alert">
+            Ya usaste los 3 comodines de este mes.
+          </p>
+        )}
+        {notice === "no-restaurada" && (
+          <p className="error-message" role="alert">
+            No se pudo recuperar la racha: ya pasó el plazo o ya estaba recuperada.
           </p>
         )}
         {notice === "limite" && (
@@ -94,7 +130,7 @@ export function StreakCard({
 
         {today && (
           <p className="streak-done">
-            Hoy usás <strong>{today.name}</strong>{brandInParens(today.brand) && <span> {brandInParens(today.brand)}</span>}.
+            Hoy usás <strong>{today.name}</strong>{today.brand.trim() && <span> de {today.brand.trim()}</span>}.
           </p>
         )}
 

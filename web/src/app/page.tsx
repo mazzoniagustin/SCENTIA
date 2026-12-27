@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BrandImage } from "@/components/BrandImage";
 import { LoadingPanel } from "@/components/LoadBar";
 import { Skeleton } from "@/components/Skeleton";
+import { STREAK_NOTICES } from "./streak-notices";
 import { AccordsSection, CatalogCount, DailySection, FeaturedSection, PersonalSection, StatsSection } from "./home-sections";
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -12,7 +13,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 // llega por separado, con un marcador mientras tanto.
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const racha = first((await searchParams).racha);
-  const notice = racha === "ok" || racha === "error" || racha === "limite" ? racha : undefined;
+  const notice = STREAK_NOTICES.find((n) => n === racha);
 
   return (
     <main id="contenido" className="home">

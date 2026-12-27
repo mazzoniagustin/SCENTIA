@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 import { OWN_ACCORD_WHERE, OWN_PERFUME_WHERE, RESTORE_ORDER, selectionFor, USER_DATA_TABLES } from './backup-plan.ts'
 
@@ -22,13 +23,22 @@ describe('RESTORE_ORDER', () => {
     assert.ok(USER_DATA_TABLES.includes('CollectionShare'))
   })
 
+  it('incluye todos los modelos del esquema (si falta uno, se respalda pero no se restaura)', () => {
+    const schema = readFileSync(new URL('../prisma/schema.prisma', import.meta.url), 'utf8')
+    const models = [...schema.matchAll(/^model (\w+)/gm)].map((m) => m[1])
+    assert.deepEqual(models.filter((m) => !RESTORE_ORDER.includes(m)), [])
+    for (const [parent, child] of [['User', 'WearLog'], ['Perfume', 'WearLog'], ['User', 'StreakRestore'], ['Perfume', 'PerfumeSimilar'], ['DeletedAccountAudit', 'DeletedAccountCollection']]) {
+      assert.ok(before(parent, child), `${parent} antes que ${child}`)
+    }
+  })
+
   it('no repite tablas', () => {
     assert.equal(new Set(RESTORE_ORDER).size, RESTORE_ORDER.length)
   })
 })
 
 describe('selectionFor', () => {
-  const all = ['Accord', 'Note', 'Perfume', 'PerfumeAccord', 'PerfumeNote', 'User', 'UserCollection', 'UserProfile', 'CollectionShare', 'WearLog']
+  const all = ['Accord', 'Note', 'Perfume', 'PerfumeAccord', 'PerfumeNote', 'User', 'UserCollection', 'UserProfile', 'CollectionShare', 'WearLog', 'StreakRestore']
 
   it('respaldo completo: todas las tablas, sin filtro', () => {
     assert.deepEqual(selectionFor(all, false), all.map((table) => ({ table, where: '' })))
@@ -40,7 +50,7 @@ describe('selectionFor', () => {
     for (const table of USER_DATA_TABLES) assert.ok(tables.includes(table), table)
     assert.deepEqual(selection.find((s) => s.table === 'Perfume'), { table: 'Perfume', where: OWN_PERFUME_WHERE })
     assert.deepEqual(selection.find((s) => s.table === 'PerfumeAccord'), { table: 'PerfumeAccord', where: OWN_ACCORD_WHERE })
-    for (const table of ['Accord', 'Note', 'PerfumeNote', 'WearLog']) assert.ok(!tables.includes(table), `${table} no va en el respaldo de usuarios`)
+    for (const table of ['Accord', 'Note', 'PerfumeNote']) assert.ok(!tables.includes(table), `${table} no va en el respaldo de usuarios`)
     assert.match(OWN_PERFUME_WHERE, /"ownerId" IS NOT NULL/)
   })
 

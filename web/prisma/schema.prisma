@@ -16,6 +16,7 @@ model User {
   privatePerfumes Perfume[] @relation("PerfumeOwner")
   profile     UserProfile?
   wearLogs    WearLog[]
+  streakRestores StreakRestore[]
   /// Links para compartir la colección (uno por lista); se borran con la cuenta.
   shares      CollectionShare[]
   createdAt   DateTime         @default(now())
@@ -251,6 +252,20 @@ model WearLog {
 
   @@id([userId, day])
   @@index([perfumeId])
+}
+
+// Restauración de racha ("comodín"): cubre el día `day` que se había quedado sin registro. Cupo de 3 por mes (`month` = "YYYY-MM"
+// en que se usó). Los CHECK de formato viven en prisma/sql/2026-12-09-streak-restore.sql. Se elimina con la cuenta.
+model StreakRestore {
+  userId    String
+  day       String
+  month     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([userId, month])
 }
 
 // "Me recuerda a": perfumes que la comunidad de la fuente dice que huelen parecido (votos a favor y en contra).

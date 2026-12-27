@@ -1921,6 +1921,78 @@ html {
   color: var(--accent);
 }
 
+.streak-restore,
+.streak-top {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.streak-restore {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.streak-restore-title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.streak-restore-hint,
+.streak-top-meta {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.streak-top {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.streak-top-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.streak-top-toggle {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+}
+
+.streak-top-toggle button {
+  min-width: 4rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.streak-top-toggle button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 700;
+}
+
+.streak-top-name {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
 .streak-today {
   display: grid;
   gap: 0.9rem;
@@ -1935,7 +2007,8 @@ html {
   gap: 0.75rem;
 }
 
-.streak-form button {
+.streak-form button,
+.streak-restore button {
   min-height: var(--tap-size);
   border: 0;
   border-radius: var(--radius-sm);
@@ -3217,6 +3290,16 @@ html {
   border: solid var(--accent-contrast);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+
+/* Día cubierto con el comodín: mismo tilde, pero con borde punteado y sin relleno. */
+.streak-day[data-restored="true"] .streak-dot {
+  border-style: dashed;
+  background: transparent;
+}
+
+.streak-day[data-restored="true"] .streak-dot::after {
+  border-color: var(--accent);
 }
 
 .streak-day[data-today="true"] .streak-dot {
