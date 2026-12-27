@@ -7,6 +7,7 @@ import { PerfumeImage } from "@/app/perfumes/PerfumeImage";
 import { AccordBars, NotePyramid } from "@/app/perfumes/PerfumeProfile";
 import { PerfumeTile } from "@/app/perfumes/PerfumeTile";
 import { StreakCard } from "@/app/StreakCard";
+import type { StreakNotice } from "@/app/streak-notices";
 import { genderLabel } from "@/app/perfumes/types";
 import { cache } from "react";
 import { CountUp } from "@/components/CountUp";
@@ -39,7 +40,15 @@ function lightNotes(notes: Array<{ noteType: string; name: string }>) {
 
 const safe = <T,>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback);
 
-const EMPTY_WEAR: WearSummary = { streak: { current: 0, best: 0, loggedToday: false, total: 0 }, recent: [], today: null, day: "" };
+const EMPTY_WEAR: WearSummary = {
+  streak: { current: 0, best: 0, loggedToday: false, total: 0 },
+  restore: { canRestore: false, reason: "no_gap", gapDay: "", lostStreak: 0, remaining: 0 },
+  top: { month: null, year: null },
+  period: { month: "", year: "" },
+  recent: [],
+  today: null,
+  day: "",
+};
 
 /** El perfume del día se pide una sola vez por solicitud aunque lo usen varias secciones. */
 const getDaily = cache(async () => safe(getDailyPerfume({ userId: await getSessionDbUserId() }), null));
@@ -75,7 +84,7 @@ export async function StatsSection() {
   );
 }
 
-export async function PersonalSection({ notice }: { notice?: "ok" | "error" | "limite" }) {
+export async function PersonalSection({ notice }: { notice?: StreakNotice }) {
   const user = await getCurrentUser();
   const dbUserId = user ? await getSessionDbUserId() : null;
   const [wear, wearOptions, overview] = await Promise.all([

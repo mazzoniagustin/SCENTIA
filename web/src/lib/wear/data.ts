@@ -3,6 +3,8 @@ import { displayImageUrls } from '@/lib/private-perfumes/storage'
 import { isValidPerfumeId } from '@/lib/collection/validation'
 import { dayKey } from '@/lib/daily/daily'
 import { lastDays, summarizeStreak, type DayDot, type StreakSummary } from '@/lib/streak/streak'
+import { getRestoreOffer, monthOf, type RestoreOffer } from '@/lib/streak/restore'
+import { topPerfume } from '@/lib/streak/usage'
 
 // Registro diario de uso y racha. Todo parte del userId de la sesión del servidor, nunca de uno del cliente.
 // Solo se puede registrar el día en curso (hora de Buenos Aires) y perfumes de la propia colección que se usan:
@@ -12,8 +14,23 @@ export const WEARABLE_STATUSES = ['OWNED', 'DECANT'] as const
 
 export type WearToday = { perfumeId: string; brand: string; name: string }
 
+export type TopPerfumeInfo = {
+  brand: string
+  name: string
+  /** Días en que se usó en el período. */
+  count: number
+  /** Otros perfumes con los mismos usos (empate). */
+  tiedWith: Array<{ brand: string; name: string }>
+}
+
 export type WearSummary = {
   streak: StreakSummary
+  /** Si se puede salvar una racha perdida y cuántos comodines quedan este mes. */
+  restore: RestoreOffer
+  /** Perfume más usado este mes y este año (null si todavía no hay usos). */
+  top: { month: TopPerfumeInfo | null; year: TopPerfumeInfo | null }
+  /** "YYYY-MM" y "YYYY" a los que se refiere `top`. */
+  period: { month: string; year: string }
   /** Últimos 7 días (hasta hoy) y si hubo registro en cada uno. */
   recent: DayDot[]
   today: WearToday | null
@@ -22,18 +39,48 @@ export type WearSummary = {
 
 export async function getWearSummary(userId: string, now: Date = new Date()): Promise<WearSummary> {
   const day = dayKey(now)
-  const [logs, todayLog] = await Promise.all([
-    prisma.wearLog.findMany({ where: { userId }, select: { day: true } }),
+  const month = monthOf(day)
+  const year = day.slice(0, 4)
+  const [logs, restores, todayLog] = await Promise.all([
+    prisma.wearLog.findMany({ where: { userId }, select: { day: true, perfumeId: true } }),
+    prisma.streakRestore.findMany({ where: { userId }, select: { day: true, month: true } }),
     prisma.wearLog.findUnique({
       where: { userId_day: { userId, day } },
       select: { perfume: { select: { id: true, brand: true, name: true } } },
     }),
   ])
+  const days = logs.map((l) => l.day)
+  const restoredDays = restores.map((r) => r.day)
+  const [topMonth, topYear] = await Promise.all([
+    describeTop(topPerfume(logs, month)),
+    describeTop(topPerfume(logs, year)),
+  ])
   return {
-    streak: summarizeStreak(logs.map((l) => l.day), day),
-    recent: lastDays(logs.map((l) => l.day), day),
+    streak: summarizeStreak(days, day, restoredDays),
+    restore: getRestoreOffer({ days, restoredDays, today: day, restoresThisMonth: restores.filter((r) => r.month === month).length }),
+    top: { month: topMonth, year: topYear },
+    period: { month, year },
+    recent: lastDays(days, day, 7, restoredDays),
     today: todayLog ? { perfumeId: todayLog.perfume.id, brand: todayLog.perfume.brand, name: todayLog.perfume.name } : null,
     day,
+  }
+}
+
+async function describeTop(top: ReturnType<typeof topPerfume>): Promise<TopPerfumeInfo | null> {
+  if (!top) return null
+  const ids = [top.perfumeId, ...top.tiedWith]
+  const perfumes = await prisma.perfume.findMany({ where: { id: { in: ids } }, select: { id: true, brand: true, name: true } })
+  const byId = new Map(perfumes.map((p) => [p.id, p]))
+  const main = byId.get(top.perfumeId)
+  if (!main) return null
+  return {
+    brand: main.brand,
+    name: main.name,
+    count: top.count,
+    tiedWith: top.tiedWith.flatMap((id) => {
+      const p = byId.get(id)
+      return p ? [{ brand: p.brand, name: p.name }] : []
+    }),
   }
 }
 
@@ -78,4 +125,39 @@ export async function logWearToday(userId: string, perfumeId: unknown, now: Date
     update: { perfumeId },
   })
   return { ok: true }
+}
+
+export type RestoreStreakResult =
+  | { ok: true }
+  | { ok: false; error: 'unavailable' | 'quota_exhausted' | 'already_restored' }
+
+/**
+ * Usa un comodín para cubrir ayer y salvar la racha. Todo se decide en el servidor con su reloj (nada del cliente).
+ * La fila de la persona se bloquea para que dos pedidos a la vez (doble clic, dos pestañas) no gasten el cupo dos veces;
+ * la clave primaria (userId, day) es la red de seguridad.
+ */
+export async function restoreStreak(userId: string, now: Date = new Date()): Promise<RestoreStreakResult> {
+  const today = dayKey(now)
+  const month = monthOf(today)
+  try {
+    return await prisma.$transaction(async (tx): Promise<RestoreStreakResult> => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`
+      const [logs, restores] = await Promise.all([
+        tx.wearLog.findMany({ where: { userId }, select: { day: true } }),
+        tx.streakRestore.findMany({ where: { userId }, select: { day: true, month: true } }),
+      ])
+      const offer = getRestoreOffer({
+        days: logs.map((l) => l.day),
+        restoredDays: restores.map((r) => r.day),
+        today,
+        restoresThisMonth: restores.filter((r) => r.month === month).length,
+      })
+      if (!offer.canRestore) return { ok: false, error: offer.reason === 'quota_exhausted' ? 'quota_exhausted' : 'unavailable' }
+      await tx.streakRestore.create({ data: { userId, day: offer.gapDay, month } })
+      return { ok: true }
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') return { ok: false, error: 'already_restored' }
+    throw error
+  }
 }
