@@ -1,6 +1,6 @@
 // Respaldo de la base a archivos JSONL (una fila por línea) en backups/<fecha>/ (carpeta ignorada por git).
 //   npx tsx scripts/backup-db.ts                 todas las tablas del esquema public
-//   npx tsx scripts/backup-db.ts --user-data     solo lo irreemplazable: User, UserCollection, UserProfile y los perfumes propios
+//   npx tsx scripts/backup-db.ts --user-data     solo lo irreemplazable: User, UserCollection, UserProfile, CollectionShare, WearLog, StreakRestore y los perfumes propios
 //                                                (Perfume con ownerId y sus PerfumeAccord)
 // El catálogo (Perfume, Note, Accord y relaciones) se puede regenerar con scripts/import-fragrantica-batch.ts;
 // los datos de las personas y sus perfumes propios no. Los respaldos contienen emails y notas privadas: no los compartas ni los subas.
