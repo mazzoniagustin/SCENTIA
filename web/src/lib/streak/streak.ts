@@ -24,20 +24,40 @@ export function isDayKey(value: unknown): value is string {
   return typeof value === 'string' && DAY_KEY.test(value) && shiftDay(value, 0) === value
 }
 
-export type DayDot = { day: string; logged: boolean; isToday: boolean; /** 0 = domingo … 6 = sábado */ weekday: number }
+export type DayDot = {
+  day: string
+  logged: boolean
+  /** El día se cubrió con una restauración de racha (el "comodín"), no con un perfume registrado. */
+  restored: boolean
+  isToday: boolean
+  /** 0 = domingo … 6 = sábado */
+  weekday: number
+}
 
 /** Los últimos `count` días hasta hoy (del más viejo al más nuevo), marcando en cuáles hubo registro. */
-export function lastDays(days: readonly string[], today: string, count = 7): DayDot[] {
+export function lastDays(days: readonly string[], today: string, count = 7, restoredDays: readonly string[] = []): DayDot[] {
   if (!isDayKey(today)) return []
   const logged = new Set(days.filter(isDayKey))
+  const restored = new Set(restoredDays.filter(isDayKey))
   return Array.from({ length: count }, (_, i) => {
     const day = shiftDay(today, i - (count - 1))
-    return { day, logged: logged.has(day), isToday: day === today, weekday: new Date(`${day}T12:00:00Z`).getUTCDay() }
+    const wasRestored = !logged.has(day) && restored.has(day)
+    return {
+      day,
+      logged: logged.has(day) || wasRestored,
+      restored: wasRestored,
+      isToday: day === today,
+      weekday: new Date(`${day}T12:00:00Z`).getUTCDay(),
+    }
   })
 }
 
-export function summarizeStreak(days: readonly string[], today: string): StreakSummary {
-  const unique = [...new Set(days.filter(isDayKey))].sort()
+/**
+ * `restoredDays`: días cubiertos con una restauración de racha. Cuentan igual que un día registrado
+ * (continuidad, mejor racha y total): es como usar el comodín para salvar la racha.
+ */
+export function summarizeStreak(days: readonly string[], today: string, restoredDays: readonly string[] = []): StreakSummary {
+  const unique = [...new Set([...days, ...restoredDays].filter(isDayKey))].sort()
   const set = new Set(unique)
 
   let best = 0

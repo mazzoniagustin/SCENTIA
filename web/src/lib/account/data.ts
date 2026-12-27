@@ -36,7 +36,7 @@ export async function savePreferences(userId: string, preferences: Preferences) 
 
 /** Todo lo que la aplicación conserva de la persona (RF-05). */
 export async function exportUserData(userId: string) {
-  const [user, profile, collection, wearLogs, ownPerfumes, shares] = await Promise.all([
+  const [user, profile, collection, wearLogs, streakRestores, ownPerfumes, shares] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true, createdAt: true } }),
     prisma.userProfile.findUnique({ where: { userId } }),
     prisma.userCollection.findMany({
@@ -54,6 +54,8 @@ export async function exportUserData(userId: string) {
       select: { day: true, perfume: { select: { id: true, brand: true, name: true } } },
       orderBy: { day: 'asc' },
     }),
+    // Comodines usados para recuperar la racha: día cubierto y mes del cupo.
+    prisma.streakRestore.findMany({ where: { userId }, select: { day: true, month: true }, orderBy: { day: 'asc' } }),
     // Perfumes que la persona cargó ella misma: son suyos, así que van completos (sin la ruta interna de la foto).
     prisma.perfume.findMany({
       where: { ownerId: userId, status: 'PRIVATE' },
@@ -90,6 +92,7 @@ export async function exportUserData(userId: string) {
       : null,
     collection,
     wearLogs,
+    streakRestores,
     ownPerfumes: ownPerfumes.map(({ accords, ...perfume }) => ({ ...perfume, accords: accords.map((a) => a.accord.name) })),
     shares,
   }
